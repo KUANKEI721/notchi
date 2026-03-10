@@ -123,12 +123,15 @@ final class NotchiAlertService {
         Date().timeIntervalSince(lastAlertTime) >= Self.cooldownSeconds
     }
 
-    private init() {}
+    private init() {
+        setup()
+    }
 
-    func setup() {
+    private func setup() {
         startOverdueChecking()
         observePomodoroCompletion()
         observeTaskCompletion()
+        observeNotifications()
     }
 
     // MARK: - Public API
@@ -139,44 +142,61 @@ final class NotchiAlertService {
         performShow(type)
     }
 
-    /// Called from NotchiStateMachine when emotion changes
-    func onEmotionChanged(_ emotion: NotchiEmotion, intensity: Double) {
+    /// Force show (ignores mute + cooldown) — for testing
+    func testShow(_ type: NotchiAlertType) {
+        guard !isShowing else { return }
+        performShow(type)
+    }
+
+    // MARK: - NotificationCenter Observers (zero coupling to upstream files)
+
+    private func observeNotifications() {
+        let nc = NotificationCenter.default
+
+        // Emotion changes (posted by EmotionState after recordEmotion)
+        nc.addObserver(forName: .notchiEmotionAnalyzed, object: nil, queue: .main) { [weak self] notification in
+            guard let self else { return }
+            guard let emotion = notification.userInfo?["emotion"] as? String,
+                  let intensity = notification.userInfo?["intensity"] as? Double else { return }
+            Task { @MainActor in
+                self.handleEmotionChange(emotion: emotion, intensity: intensity)
+            }
+        }
+
+        // Session events (posted by existing NotchiStateMachine)
+        nc.addObserver(forName: .notchiSessionEvent, object: nil, queue: .main) { [weak self] notification in
+            guard let self else { return }
+            guard let event = notification.userInfo?["event"] as? String else { return }
+            Task { @MainActor in
+                self.handleSessionEvent(event)
+            }
+        }
+    }
+
+    private func handleEmotionChange(emotion: String, intensity: Double) {
         guard canShowAlert else { return }
 
         switch emotion {
-        case .happy where intensity >= 0.6:
+        case "happy" where intensity >= 0.6:
             show(.userHappy)
-        case .sad where intensity >= 0.5:
+        case "sad" where intensity >= 0.5:
             show(.userFrustrated)
-        case .sob:
+        case _ where emotion == "sob" || (emotion == "sad" && intensity >= 0.9):
             show(.userSobbing)
         default:
             break
         }
     }
 
-    /// Called from NotchiStateMachine on session events
-    func onSessionEvent(_ event: SessionAlertEvent) {
+    private func handleSessionEvent(_ event: String) {
         guard canShowAlert else { return }
 
         switch event {
-        case .completed:
-            show(.sessionComplete)
-        case .toolError:
-            show(.sessionError)
-        case .permissionRequest:
-            show(.permissionNeeded)
-        case .sleeping:
-            show(.sessionSleeping)
-        case .longWorking:
-            show(.longWorking)
+        case "Stop":          show(.sessionComplete)
+        case "PermissionRequest": show(.permissionNeeded)
+        case "Sleeping":      show(.sessionSleeping)
+        default: break
         }
-    }
-
-    /// Force show (ignores mute + cooldown) — for testing
-    func testShow(_ type: NotchiAlertType) {
-        guard !isShowing else { return }
-        performShow(type)
     }
 
     func dismiss() {
@@ -341,11 +361,12 @@ final class NotchiAlertService {
     }
 }
 
-/// Events that NotchiStateMachine can send to the alert service
-enum SessionAlertEvent {
-    case completed
-    case toolError
-    case permissionRequest
-    case sleeping
-    case longWorking
+// MARK: - Notification Names (decoupled from upstream files)
+
+extension Notification.Name {
+    /// Posted by EmotionAnalyzer after analysis. userInfo: ["emotion": String, "intensity": Double]
+    static let notchiEmotionAnalyzed = Notification.Name("notchiEmotionAnalyzed")
+
+    /// Posted by NotchiStateMachine on session events. userInfo: ["event": String]
+    static let notchiSessionEvent = Notification.Name("notchiSessionEvent")
 }

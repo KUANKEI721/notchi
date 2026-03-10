@@ -34,7 +34,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         observeScreenChanges()
         startHookServices()
         startUsageService()
-        startAlertService()
+        _ = NotchiAlertService.shared  // trigger lazy init → starts observers
         updater.checkForUpdates()
     }
 
@@ -112,8 +112,5 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ClaudeUsageService.shared.startPolling()
     }
 
-    @MainActor private func startAlertService() {
-        NotchiAlertService.shared.setup()
-    }
 
 }

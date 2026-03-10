@@ -45,10 +45,11 @@ final class NotchiStateMachine {
                     let result = await EmotionAnalyzer.shared.analyze(prompt)
                     session.emotionState.recordEmotion(result.emotion, intensity: result.intensity, prompt: prompt)
 
-                    // Notify alert service of emotion change
-                    if let emotion = NotchiEmotion(rawValue: result.emotion) {
-                        NotchiAlertService.shared.onEmotionChanged(emotion, intensity: result.intensity)
-                    }
+                    NotificationCenter.default.post(
+                        name: .notchiEmotionAnalyzed,
+                        object: nil,
+                        userInfo: ["emotion": result.emotion, "intensity": result.intensity]
+                    )
                 }
             }
 
@@ -59,7 +60,7 @@ final class NotchiStateMachine {
 
         case "PermissionRequest":
             SoundService.shared.playNotificationSound()
-            NotchiAlertService.shared.onSessionEvent(.permissionRequest)
+            NotificationCenter.default.post(name: .notchiSessionEvent, object: nil, userInfo: ["event": "PermissionRequest"])
 
         case "PostToolUse":
             scheduleFileSync(sessionId: event.sessionId, cwd: event.cwd)
@@ -68,7 +69,7 @@ final class NotchiStateMachine {
             SoundService.shared.playNotificationSound()
             stopFileWatcher(sessionId: event.sessionId)
             scheduleFileSync(sessionId: event.sessionId, cwd: event.cwd)
-            NotchiAlertService.shared.onSessionEvent(.completed)
+            NotificationCenter.default.post(name: .notchiSessionEvent, object: nil, userInfo: ["event": "Stop"])
 
         case "SessionEnd":
             stopFileWatcher(sessionId: event.sessionId)
