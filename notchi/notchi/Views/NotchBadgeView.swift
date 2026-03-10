@@ -24,11 +24,6 @@ struct NotchBadgeView: View {
                 Image(systemName: "checkmark")
                     .font(.system(size: 9, weight: .semibold))
                     .foregroundColor(TerminalColors.green.opacity(0.7))
-            } else if store.hasOverdue {
-                // Overdue tasks — red dot (distinct from must-today)
-                Circle()
-                    .fill(TerminalColors.red.opacity(0.8))
-                    .frame(width: 6, height: 6)
             } else if store.hasMustToday {
                 // Has must-do today — warm orange dot
                 Circle()

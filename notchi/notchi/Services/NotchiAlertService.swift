@@ -354,7 +354,7 @@ final class NotchiAlertService {
             startX = centerX
             startY = screenFrame.maxY - notchRect.height - 10
             endX = centerX
-            endY = screenFrame.maxY - notchRect.height - panelHeight + 8  // card top 8pt inside notch (same as compact)
+            endY = screenFrame.maxY - notchRect.height - panelHeight - 1  // card top 1pt below notch
         }
 
         let panelFrame = NSRect(x: startX, y: startY, width: panelWidth, height: panelHeight)
