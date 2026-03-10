@@ -94,6 +94,27 @@ enum NotchiAlertType: String, CaseIterable {
         }
     }
 
+    /// Per-event notification sound — curated to match the emotional tone
+    var notificationSound: NotificationSound {
+        switch self {
+        // Celebrations & completions
+        case .allTodayDone, .pomodoroStreak:    return .hero      // triumphant
+        case .taskCompleted, .sessionComplete:  return .ping      // clean, satisfying
+        case .pomodoroComplete:                 return .tink      // gentle chime
+        case .userHappy:                        return .pop       // light, cheerful
+        // Neutral / informational
+        case .breakOver, .longWorking:          return .glass     // clear attention
+        case .permissionNeeded:                 return .morse     // alert-like
+        case .sessionSleeping:                  return .purr      // soft, drowsy
+        // Concern / urgency
+        case .overdueReminder:                  return .bottle    // hollow, reminder
+        case .manyOverdue, .sessionError:       return .basso     // low, serious
+        // Emotional empathy
+        case .userFrustrated:                   return .blow      // sighing
+        case .userSobbing:                      return .funk      // deep, subdued
+        }
+    }
+
     var spriteFPS: Double {
         switch self {
         case .taskCompleted, .allTodayDone, .pomodoroStreak, .userHappy, .sessionComplete:
@@ -276,9 +297,13 @@ final class NotchiAlertService {
         isShowing = true
         lastAlertTime = Date()
 
-        // Play notification sound (bypasses terminal-focus gate — alerts are visual+audio)
-        if let soundName = AppSettings.notificationSound.soundName {
+        // Play per-emotion sound (bypasses terminal-focus gate — alerts are visual+audio)
+        // Falls back to user's global setting if the event-specific sound is .none
+        let sound = type.notificationSound
+        if let soundName = sound.soundName {
             NSSound(named: NSSound.Name(soundName))?.play()
+        } else if let fallback = AppSettings.notificationSound.soundName {
+            NSSound(named: NSSound.Name(fallback))?.play()
         }
 
         showPanel(type)
@@ -323,13 +348,13 @@ final class NotchiAlertService {
             endY = screenFrame.maxY - notchRect.height - 60  // 6pt gap below notch
 
         case .prominent:
-            // Card with Notchi at top — Notchi stays within panel bounds (no overflow)
-            panelWidth = 240; panelHeight = 110
+            // Card with Notchi at top — extra height so Notchi top doesn't clip
+            panelWidth = 240; panelHeight = 130
             let centerX = screenFrame.origin.x + (screenFrame.width / 2) - (panelWidth / 2)
             startX = centerX
             startY = screenFrame.maxY - notchRect.height - 10
             endX = centerX
-            endY = screenFrame.maxY - notchRect.height - 116  // 6pt gap below notch
+            endY = screenFrame.maxY - notchRect.height - 136  // 6pt gap below notch
         }
 
         let panelFrame = NSRect(x: startX, y: startY, width: panelWidth, height: panelHeight)

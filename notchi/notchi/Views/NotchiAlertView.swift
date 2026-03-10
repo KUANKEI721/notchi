@@ -43,9 +43,9 @@ struct NotchiAlertView: View {
 
     private var prominentLayout: some View {
         ZStack(alignment: .top) {
-            // Card body — top spacer lets Notchi overlap first 26pt
+            // Card body — top spacer accounts for Notchi (10pt padding + half Notchi height)
             VStack(spacing: 0) {
-                Color.clear.frame(height: 26)
+                Color.clear.frame(height: 36)
 
                 VStack(spacing: 4) {
                     if !alertType.categoryLabel.isEmpty {
@@ -87,7 +87,7 @@ struct NotchiAlertView: View {
             )
             .shadow(color: alertType.themeColor.opacity(0.28), radius: 18, x: 0, y: 8)
 
-            // Notchi at ZStack top — no negative offset, stays within panel bounds
+            // Notchi — pushed 10pt down from panel top to avoid top-edge clipping
             ZStack {
                 // Soft colored halo
                 Circle()
@@ -105,6 +105,7 @@ struct NotchiAlertView: View {
                 .frame(width: 52, height: 52)
             }
             .frame(width: 52, height: 52)
+            .padding(.top, 10)
         }
         .frame(width: 240)
     }
