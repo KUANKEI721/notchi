@@ -5,43 +5,159 @@ struct NotchiAlertView: View {
     let onTap: () -> Void
 
     @State private var appeared = false
+    @State private var breatheScale: CGFloat = 1.0
 
     var body: some View {
-        HStack(spacing: 8) {
-            // Notchi sprite with emotion-appropriate animation
-            SpriteSheetView(
-                spriteSheet: alertType.spriteSheet,
-                frameCount: 6,
-                columns: 6,
-                fps: alertType.spriteFPS,
-                isAnimating: true
-            )
-            .frame(width: 32, height: 32)
-
-            // Speech bubble
-            Text(alertType.message)
-                .font(.system(size: 12, weight: .medium))
-                .foregroundColor(.white.opacity(0.9))
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .background(
-                    RoundedRectangle(cornerRadius: 10)
-                        .fill(Color.black.opacity(0.85))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 10)
-                                .stroke(alertType.bubbleColor.opacity(0.4), lineWidth: 1)
-                        )
-                )
-        }
-        .opacity(appeared ? 1 : 0)
-        .offset(y: appeared ? 0 : -20)
-        .onAppear {
-            withAnimation(.spring(response: 0.5, dampingFraction: 0.7)) {
-                appeared = true
+        Group {
+            if alertType.presentationStyle == .prominent {
+                prominentLayout
+            } else {
+                compactLayout
             }
         }
-        .onTapGesture {
-            onTap()
+        .opacity(appeared ? 1 : 0)
+        .scaleEffect(
+            appeared ? breatheScale : (alertType.presentationStyle == .prominent ? 0.65 : 0.88),
+            anchor: alertType.presentationStyle == .prominent ? .top : .topLeading
+        )
+        .onAppear {
+            let p = alertType.springParams
+            withAnimation(.spring(response: p.response, dampingFraction: p.damping)) {
+                appeared = true
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+                startBreathing()
+            }
         }
+        .onTapGesture { onTap() }
+    }
+
+    private func startBreathing() {
+        withAnimation(.easeInOut(duration: 2.8).repeatForever(autoreverses: true)) {
+            breatheScale = 1.008
+        }
+    }
+
+    // MARK: - Prominent Layout
+    // Notchi sits at top-center of card, fully within panel bounds (no negative offset)
+
+    private var prominentLayout: some View {
+        ZStack(alignment: .top) {
+            // Card body — top spacer lets Notchi overlap first 26pt
+            VStack(spacing: 0) {
+                Color.clear.frame(height: 26)
+
+                VStack(spacing: 4) {
+                    if !alertType.categoryLabel.isEmpty {
+                        Text(alertType.categoryLabel)
+                            .font(.system(size: 9, weight: .bold))
+                            .foregroundColor(alertType.themeColor)
+                            .tracking(1.2)
+                            .textCase(.uppercase)
+                    }
+
+                    Text(alertType.message)
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundColor(.white)
+                        .multilineTextAlignment(.center)
+                        .lineLimit(2)
+                }
+                .padding(.bottom, 12)
+                .padding(.horizontal, 16)
+            }
+            .frame(width: 240)
+            .background(
+                ZStack {
+                    RoundedRectangle(cornerRadius: 28)
+                        .fill(Color(red: 0.09, green: 0.10, blue: 0.12))
+                    RoundedRectangle(cornerRadius: 28)
+                        .fill(
+                            RadialGradient(
+                                colors: [alertType.themeColor.opacity(0.15), .clear],
+                                center: .bottom,
+                                startRadius: 10,
+                                endRadius: 80
+                            )
+                        )
+                }
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 28)
+                    .stroke(alertType.themeColor.opacity(0.40), lineWidth: 1.2)
+            )
+            .shadow(color: alertType.themeColor.opacity(0.28), radius: 18, x: 0, y: 8)
+
+            // Notchi at ZStack top — no negative offset, stays within panel bounds
+            ZStack {
+                // Soft colored halo
+                Circle()
+                    .fill(alertType.themeColor.opacity(0.18))
+                    .frame(width: 56, height: 56)
+                    .blur(radius: 8)
+
+                SpriteSheetView(
+                    spriteSheet: alertType.spriteSheet,
+                    frameCount: 6,
+                    columns: 6,
+                    fps: alertType.spriteFPS,
+                    isAnimating: true
+                )
+                .frame(width: 52, height: 52)
+            }
+            .frame(width: 52, height: 52)
+        }
+        .frame(width: 240)
+    }
+
+    // MARK: - Compact Layout
+    // Pill capsule: colored Notchi badge on left, message on right
+
+    private var compactLayout: some View {
+        HStack(spacing: 0) {
+            // Notchi in a colored circle badge
+            ZStack {
+                Circle()
+                    .fill(alertType.themeColor.opacity(0.22))
+                    .frame(width: 36, height: 36)
+
+                SpriteSheetView(
+                    spriteSheet: alertType.spriteSheet,
+                    frameCount: 6,
+                    columns: 6,
+                    fps: alertType.spriteFPS,
+                    isAnimating: true
+                )
+                .frame(width: 26, height: 26)
+            }
+            .padding(.leading, 6)
+            .padding(.trailing, 4)
+
+            // Message
+            Text(alertType.message)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundColor(.white.opacity(0.90))
+                .lineLimit(1)
+                .padding(.trailing, 14)
+        }
+        .frame(height: 44)
+        .background(
+            Capsule()
+                .fill(Color(white: 0.14).opacity(0.95))
+        )
+        .overlay(
+            Capsule()
+                .stroke(
+                    LinearGradient(
+                        colors: [
+                            Color.white.opacity(0.12),
+                            alertType.themeColor.opacity(0.28)
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    ),
+                    lineWidth: 0.8
+                )
+        )
+        .shadow(color: Color.black.opacity(0.28), radius: 10, x: 0, y: 4)
     }
 }

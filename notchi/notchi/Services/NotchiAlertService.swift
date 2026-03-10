@@ -59,22 +59,30 @@ enum NotchiAlertType: String, CaseIterable {
         }
     }
 
-    var bubbleColor: Color {
+    /// Per-event theme color — each moment has its own palette
+    var themeColor: Color {
         switch self {
-        case .taskCompleted, .allTodayDone, .pomodoroStreak, .userHappy, .sessionComplete:
-            return TerminalColors.green
-        case .pomodoroComplete, .longWorking:
-            return TerminalColors.claudeOrange
-        case .breakOver:
-            return TerminalColors.green
-        case .overdueReminder, .userFrustrated, .permissionNeeded:
-            return TerminalColors.amber
-        case .manyOverdue, .userSobbing, .sessionError:
-            return TerminalColors.red
-        case .sessionSleeping:
-            return TerminalColors.dimmedText
+        // Task events — warm, not clinical
+        case .taskCompleted:        return Color(red: 0.95, green: 0.79, blue: 0.41) // warm gold
+        case .allTodayDone:         return Color(red: 0.95, green: 0.79, blue: 0.41) // warm gold
+        case .pomodoroStreak:       return Color(red: 1.00, green: 0.62, blue: 0.35) // tomato orange
+        case .pomodoroComplete:     return Color(red: 1.00, green: 0.62, blue: 0.35) // tomato orange
+        case .breakOver:            return Color(red: 0.45, green: 0.82, blue: 0.55) // fresh green
+        case .overdueReminder:      return Color(red: 1.00, green: 0.56, blue: 0.48) // coral amber
+        case .manyOverdue:          return Color(red: 1.00, green: 0.45, blue: 0.38) // stronger coral
+        // Claude Code emotions
+        case .userHappy:            return Color(red: 0.45, green: 0.82, blue: 0.55) // green
+        case .userFrustrated:       return Color(red: 1.00, green: 0.72, blue: 0.30) // amber
+        case .userSobbing:          return Color(red: 0.72, green: 0.50, blue: 0.90) // soft purple
+        case .sessionComplete:      return Color(red: 0.45, green: 0.82, blue: 0.55) // green
+        case .sessionError:         return Color(red: 1.00, green: 0.56, blue: 0.48) // coral
+        case .permissionNeeded:     return Color(red: 0.20, green: 0.60, blue: 1.00) // blue
+        case .longWorking:          return Color(red: 1.00, green: 0.62, blue: 0.35) // orange
+        case .sessionSleeping:      return Color(red: 0.55, green: 0.60, blue: 0.70) // muted blue-grey
         }
     }
+
+    var bubbleColor: Color { themeColor }
 
     var duration: TimeInterval {
         switch self {
@@ -89,15 +97,64 @@ enum NotchiAlertType: String, CaseIterable {
     var spriteFPS: Double {
         switch self {
         case .taskCompleted, .allTodayDone, .pomodoroStreak, .userHappy, .sessionComplete:
-            return 6   // bouncy happy
+            return 6
         case .pomodoroComplete, .breakOver, .permissionNeeded, .longWorking:
-            return 3   // calm
+            return 3
         case .overdueReminder, .userFrustrated, .sessionError:
-            return 2   // slow sad
+            return 2
         case .manyOverdue, .userSobbing:
-            return 3   // trembling sob
+            return 3
         case .sessionSleeping:
-            return 1.5 // drowsy
+            return 1.5
+        }
+    }
+
+    /// Spring animation parameters tuned per event type
+    var springParams: (response: Double, damping: Double) {
+        switch self {
+        case .allTodayDone, .pomodoroStreak:
+            return (0.42, 0.52)  // celebratory bounce
+        case .taskCompleted, .pomodoroComplete, .breakOver:
+            return (0.40, 0.82)  // clean, gentle
+        case .overdueReminder, .manyOverdue:
+            return (0.28, 0.94)  // no bounce — weight without panic
+        case .userHappy:
+            return (0.32, 0.70)  // lively
+        case .userFrustrated, .userSobbing:
+            return (0.38, 0.88)  // subdued, empathetic
+        default:
+            return (0.38, 0.80)
+        }
+    }
+
+    /// Short category label shown above message in prominent layout
+    var categoryLabel: String {
+        switch self {
+        case .taskCompleted, .allTodayDone:         return "Task"
+        case .pomodoroStreak, .pomodoroComplete:    return "Focus"
+        case .breakOver:                            return "Break"
+        case .overdueReminder, .manyOverdue:        return "Reminder"
+        default: return ""
+        }
+    }
+
+    /// Presentation style — determines size, position, and visual weight
+    enum PresentationStyle {
+        /// Compact: small sprite, stays near notch, subtle — for Claude Code emotions
+        case compact
+        /// Prominent: large sprite, slides further down, centered — for Task/Focus events
+        case prominent
+    }
+
+    var presentationStyle: PresentationStyle {
+        switch self {
+        case .taskCompleted, .allTodayDone, .pomodoroStreak,
+             .pomodoroComplete, .breakOver, .overdueReminder, .manyOverdue:
+            return .prominent
+        case .userHappy, .userFrustrated, .userSobbing,
+             .sessionComplete, .sessionError, .permissionNeeded,
+             .longWorking, .sessionSleeping:
+            return .compact
         }
     }
 }
@@ -219,6 +276,11 @@ final class NotchiAlertService {
         isShowing = true
         lastAlertTime = Date()
 
+        // Play notification sound (bypasses terminal-focus gate — alerts are visual+audio)
+        if let soundName = AppSettings.notificationSound.soundName {
+            NSSound(named: NSSound.Name(soundName))?.play()
+        }
+
         showPanel(type)
 
         dismissTask?.cancel()
@@ -239,17 +301,36 @@ final class NotchiAlertService {
 
         guard let screen = NSScreen.main ?? NSScreen.screens.first else { return }
 
-        let panelWidth: CGFloat = 240
-        let panelHeight: CGFloat = 70
         let screenFrame = screen.frame
-
         let notchRect = NotchPanelManager.shared.notchRect
         let spriteRightEdge = notchRect.maxX
 
-        let startX = spriteRightEdge - 30
-        let startY = screenFrame.maxY - notchRect.height - 10
-        let endX = spriteRightEdge + 10
-        let endY = screenFrame.maxY - notchRect.height - 50
+        // Layout differs by presentation style
+        let panelWidth: CGFloat
+        let panelHeight: CGFloat
+        let startX: CGFloat
+        let startY: CGFloat
+        let endX: CGFloat
+        let endY: CGFloat
+
+        switch type.presentationStyle {
+        case .compact:
+            // Pill capsule, slides out from notch right edge
+            panelWidth = 220; panelHeight = 54
+            startX = spriteRightEdge - 30
+            startY = screenFrame.maxY - notchRect.height - 10
+            endX = spriteRightEdge + 8
+            endY = screenFrame.maxY - notchRect.height - 60  // 6pt gap below notch
+
+        case .prominent:
+            // Card with Notchi at top — Notchi stays within panel bounds (no overflow)
+            panelWidth = 240; panelHeight = 110
+            let centerX = screenFrame.origin.x + (screenFrame.width / 2) - (panelWidth / 2)
+            startX = centerX
+            startY = screenFrame.maxY - notchRect.height - 10
+            endX = centerX
+            endY = screenFrame.maxY - notchRect.height - 116  // 6pt gap below notch
+        }
 
         let panelFrame = NSRect(x: startX, y: startY, width: panelWidth, height: panelHeight)
 
