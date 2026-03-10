@@ -1,5 +1,25 @@
 import SwiftUI
 
+enum PanelTab: String, CaseIterable {
+    case activity, tasks, focus
+
+    var displayName: String {
+        switch self {
+        case .activity: return "Activity"
+        case .tasks: return "Tasks"
+        case .focus: return "Focus"
+        }
+    }
+
+    var sfSymbol: String {
+        switch self {
+        case .activity: return "waveform"
+        case .tasks: return "checklist"
+        case .focus: return "timer"
+        }
+    }
+}
+
 enum ActivityItem: Identifiable {
     case tool(SessionEvent)
     case assistant(AssistantMessage)
@@ -25,6 +45,7 @@ struct ExpandedPanelView: View {
     @Binding var showingSettings: Bool
     @Binding var showingSessionActivity: Bool
     @Binding var isActivityCollapsed: Bool
+    @Binding var selectedTab: PanelTab
 
     private var effectiveSession: SessionData? {
         sessionStore.effectiveSession
@@ -62,12 +83,33 @@ struct ExpandedPanelView: View {
         GeometryReader { geometry in
             ZStack {
                 if !showingSettings {
-                    if shouldShowSessionPicker {
-                        sessionPickerContent(geometry: geometry)
-                            .transition(.move(edge: .leading).combined(with: .opacity))
-                    } else {
-                        activityContent(geometry: geometry)
-                            .transition(.move(edge: .leading).combined(with: .opacity))
+                    VStack(spacing: 0) {
+                        // Tab bar
+                        if !isActivityCollapsed {
+                            tabBar
+                                .padding(.top, geometry.size.height * 0.3)
+                        } else {
+                            tabBar
+                                .padding(.top, 8)
+                        }
+
+                        // Tab content
+                        switch selectedTab {
+                        case .activity:
+                            if shouldShowSessionPicker {
+                                sessionPickerContentInner(geometry: geometry)
+                                    .transition(.move(edge: .leading).combined(with: .opacity))
+                            } else {
+                                activityContentInner(geometry: geometry)
+                                    .transition(.move(edge: .leading).combined(with: .opacity))
+                            }
+                        case .tasks:
+                            taskContent(geometry: geometry)
+                                .transition(.move(edge: .trailing).combined(with: .opacity))
+                        case .focus:
+                            focusContent(geometry: geometry)
+                                .transition(.move(edge: .trailing).combined(with: .opacity))
+                        }
                     }
                 }
 
@@ -79,95 +121,147 @@ struct ExpandedPanelView: View {
         }
         .animation(.easeInOut(duration: 0.25), value: showingSettings)
         .animation(.easeInOut(duration: 0.25), value: shouldShowSessionPicker)
+        .animation(.easeInOut(duration: 0.2), value: selectedTab)
+    }
+
+    private var tabBar: some View {
+        HStack(spacing: 0) {
+            ForEach(PanelTab.allCases, id: \.self) { tab in
+                tabButton(tab)
+            }
+        }
+        .padding(.horizontal, 12)
+    }
+
+    private func tabButton(_ tab: PanelTab) -> some View {
+        Button(action: { selectedTab = tab }) {
+            HStack(spacing: 4) {
+                Image(systemName: tab.sfSymbol)
+                    .font(.system(size: 10, weight: .medium))
+                Text(tab.displayName)
+                    .font(.system(size: 11, weight: .medium))
+                if tab == .tasks {
+                    let count = TaskStore.shared.pendingCount
+                    if count > 0 {
+                        Text("\(count)")
+                            .font(.system(size: 9, weight: .bold))
+                            .foregroundColor(.black)
+                            .padding(.horizontal, 4)
+                            .padding(.vertical, 1)
+                            .background(TerminalColors.claudeOrange)
+                            .clipShape(Capsule())
+                    }
+                }
+                if tab == .focus && PomodoroTimer.shared.phase != .idle {
+                    Text(PomodoroTimer.shared.compactTime)
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundColor(.black)
+                        .padding(.horizontal, 4)
+                        .padding(.vertical, 1)
+                        .background(TerminalColors.green)
+                        .clipShape(Capsule())
+                }
+            }
+            .foregroundColor(selectedTab == tab ? TerminalColors.primaryText : TerminalColors.dimmedText)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .background(selectedTab == tab ? TerminalColors.subtleBackground : Color.clear)
+            .clipShape(RoundedRectangle(cornerRadius: 6))
+        }
+        .buttonStyle(.plain)
     }
 
     @ViewBuilder
-    private func sessionPickerContent(geometry: GeometryProxy) -> some View {
+    private func sessionPickerContentInner(geometry: GeometryProxy) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            if isActivityCollapsed {
-                Spacer()
-                    .allowsHitTesting(false)
-            } else {
-                Spacer()
-                    .frame(height: geometry.size.height * 0.3)
-                    .allowsHitTesting(false)
-            }
+            if !isActivityCollapsed {
+                Divider().background(Color.white.opacity(0.08))
 
-            VStack(alignment: .leading, spacing: 0) {
-                if !isActivityCollapsed {
-                    Divider().background(Color.white.opacity(0.08))
-
-                    SessionListView(
-                        sessions: sessionStore.sortedSessions,
-                        selectedSessionId: sessionStore.selectedSessionId,
-                        onSelectSession: { sessionId in
-                            sessionStore.selectSession(sessionId)
-                            showingSessionActivity = true
-                        },
-                        onDeleteSession: { sessionId in
-                            sessionStore.dismissSession(sessionId)
-                        }
-                    )
-                }
-
-                Spacer()
-
-                UsageBarView(
-                    usage: usageService.currentUsage,
-                    isLoading: usageService.isLoading,
-                    error: usageService.error,
-                    onConnect: { ClaudeUsageService.shared.connectAndStartPolling() },
-                    onRetry: { ClaudeUsageService.shared.retryNow() }
+                SessionListView(
+                    sessions: sessionStore.sortedSessions,
+                    selectedSessionId: sessionStore.selectedSessionId,
+                    onSelectSession: { sessionId in
+                        sessionStore.selectSession(sessionId)
+                        showingSessionActivity = true
+                    },
+                    onDeleteSession: { sessionId in
+                        sessionStore.dismissSession(sessionId)
+                    }
                 )
             }
-            .padding(.horizontal, 12)
+
+            Spacer()
+
+            UsageBarView(
+                usage: usageService.currentUsage,
+                isLoading: usageService.isLoading,
+                error: usageService.error,
+                onConnect: { ClaudeUsageService.shared.connectAndStartPolling() },
+                onRetry: { ClaudeUsageService.shared.retryNow() }
+            )
+        }
+        .padding(.horizontal, 12)
+        .padding(.bottom, 5)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+    }
+
+    @ViewBuilder
+    private func activityContentInner(geometry: GeometryProxy) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if hasActivity {
+                Divider().background(Color.white.opacity(0.08))
+                activitySection
+            } else if !isActivityCollapsed {
+                Spacer()
+                emptyState
+            }
+
+            if !isActivityCollapsed {
+                Spacer()
+            }
+
+            if showIndicator && !isActivityCollapsed {
+                WorkingIndicatorView(state: state)
+            }
+
+            UsageBarView(
+                usage: usageService.currentUsage,
+                isLoading: usageService.isLoading,
+                error: usageService.error,
+                compact: isActivityCollapsed,
+                onConnect: { ClaudeUsageService.shared.connectAndStartPolling() },
+                onRetry: { ClaudeUsageService.shared.retryNow() }
+            )
+        }
+        .padding(.horizontal, 12)
+        .padding(.bottom, 5)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+    }
+
+    @ViewBuilder
+    private func taskContent(geometry: GeometryProxy) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Divider().background(Color.white.opacity(0.08))
+
+            TaskPanelView()
+                .padding(.horizontal, 12)
+
+            Spacer(minLength: 0)
         }
         .padding(.bottom, 5)
         .frame(maxWidth: .infinity, alignment: .topLeading)
     }
 
     @ViewBuilder
-    private func activityContent(geometry: GeometryProxy) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            if isActivityCollapsed {
-                Spacer()
-                    .allowsHitTesting(false)
-            } else {
-                Spacer()
-                    .frame(height: geometry.size.height * 0.3)
-                    .allowsHitTesting(false)
-            }
+    private func focusContent(geometry: GeometryProxy) -> some View {
+        VStack(spacing: 0) {
+            Divider().background(Color.white.opacity(0.08))
 
-            VStack(alignment: .leading, spacing: 0) {
-                if hasActivity {
-                    Divider().background(Color.white.opacity(0.08))
-                    activitySection
-                } else if !isActivityCollapsed {
-                    Spacer()
-                    emptyState
-                }
-
-                if !isActivityCollapsed {
-                    Spacer()
-                }
-
-                if showIndicator && !isActivityCollapsed {
-                    WorkingIndicatorView(state: state)
-                }
-
-                UsageBarView(
-                    usage: usageService.currentUsage,
-                    isLoading: usageService.isLoading,
-                    error: usageService.error,
-                    compact: isActivityCollapsed,
-                    onConnect: { ClaudeUsageService.shared.connectAndStartPolling() },
-                    onRetry: { ClaudeUsageService.shared.retryNow() }
-                )
-            }
-            .padding(.horizontal, 12)
+            PomodoroView()
+                .padding(.horizontal, 12)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .padding(.bottom, 5)
-        .frame(maxWidth: .infinity, alignment: .topLeading)
     }
 
     private var activitySection: some View {

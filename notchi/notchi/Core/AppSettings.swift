@@ -16,6 +16,13 @@ struct AppSettings {
         set { KeychainManager.setAnthropicApiKey(newValue) }
     }
 
+    private static let notionApiKeyKey = "notionApiKey"
+
+    static var notionApiKey: String? {
+        get { UserDefaults.standard.string(forKey: notionApiKeyKey) }
+        set { UserDefaults.standard.set(newValue, forKey: notionApiKeyKey) }
+    }
+
     static var notificationSound: NotificationSound {
         get {
             guard let rawValue = UserDefaults.standard.string(forKey: notificationSoundKey),

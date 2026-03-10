@@ -34,6 +34,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         observeScreenChanges()
         startHookServices()
         startUsageService()
+        startAlertService()
         updater.checkForUpdates()
     }
 
@@ -109,6 +110,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @MainActor private func startUsageService() {
         ClaudeUsageService.shared.startPolling()
+    }
+
+    @MainActor private func startAlertService() {
+        NotchiAlertService.shared.setup()
     }
 
 }

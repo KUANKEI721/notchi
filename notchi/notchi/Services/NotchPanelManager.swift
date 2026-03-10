@@ -26,7 +26,7 @@ final class NotchPanelManager {
 
         let notchCenterX = screenFrame.origin.x + screenFrame.width / 2
         let sideWidth = max(0, newNotchSize.height - 12) + 24
-        let notchTotalWidth = newNotchSize.width + sideWidth
+        let notchTotalWidth = newNotchSize.width + sideWidth * 2  // both left and right sides
 
         notchRect = CGRect(
             x: notchCenterX - notchTotalWidth / 2,

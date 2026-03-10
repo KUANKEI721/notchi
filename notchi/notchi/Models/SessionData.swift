@@ -199,6 +199,7 @@ final class SessionData: Identifiable {
             try? await Task.sleep(for: Self.sleepDelay)
             guard !Task.isCancelled else { return }
             updateTask(.sleeping)
+            NotchiAlertService.shared.onSessionEvent(.sleeping)
         }
     }
 
