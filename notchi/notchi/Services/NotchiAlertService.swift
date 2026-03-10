@@ -345,7 +345,7 @@ final class NotchiAlertService {
             startX = spriteRightEdge - 30
             startY = screenFrame.maxY - notchRect.height - 10
             endX = spriteRightEdge + 8
-            endY = screenFrame.maxY - notchRect.height - panelHeight  // pill top touches notch bottom
+            endY = screenFrame.maxY - notchRect.height - panelHeight + 8  // pill overlaps notch bottom by 8pt
 
         case .prominent:
             // Card with Notchi at top — spacer(68) + label(12) + gap(4) + msg(28) + pad(14) = ~126 + panel margin
