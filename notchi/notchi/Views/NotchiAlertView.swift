@@ -43,9 +43,9 @@ struct NotchiAlertView: View {
 
     private var prominentLayout: some View {
         ZStack(alignment: .top) {
-            // Card body — top spacer accounts for Notchi (10pt padding + half Notchi height)
+            // Card body — spacer = Notchi top padding(10) + height(52) + gap(6) = 68pt
             VStack(spacing: 0) {
-                Color.clear.frame(height: 36)
+                Color.clear.frame(height: 68)
 
                 VStack(spacing: 4) {
                     if !alertType.categoryLabel.isEmpty {

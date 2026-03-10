@@ -348,13 +348,13 @@ final class NotchiAlertService {
             endY = screenFrame.maxY - notchRect.height - 60  // 6pt gap below notch
 
         case .prominent:
-            // Card with Notchi at top — extra height so Notchi top doesn't clip
-            panelWidth = 240; panelHeight = 130
+            // Card with Notchi at top — spacer(68) + label(12) + gap(4) + msg(28) + pad(14) = ~126 + panel margin
+            panelWidth = 240; panelHeight = 150
             let centerX = screenFrame.origin.x + (screenFrame.width / 2) - (panelWidth / 2)
             startX = centerX
             startY = screenFrame.maxY - notchRect.height - 10
             endX = centerX
-            endY = screenFrame.maxY - notchRect.height - 136  // 6pt gap below notch
+            endY = screenFrame.maxY - notchRect.height - 156  // 6pt gap below notch
         }
 
         let panelFrame = NSRect(x: startX, y: startY, width: panelWidth, height: panelHeight)
