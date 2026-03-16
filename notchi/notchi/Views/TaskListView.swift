@@ -216,8 +216,8 @@ struct TaskPanelView: View {
             .padding(.bottom, 4)
         }
         .onAppear {
-            // Auto-sync from Notion on first open
-            if notionSync.isConfigured && notionSync.lastSyncTime == nil {
+            // Manual sync when user opens task list (in addition to background polling)
+            if notionSync.isConfigured {
                 Task { await notionSync.sync() }
             }
         }

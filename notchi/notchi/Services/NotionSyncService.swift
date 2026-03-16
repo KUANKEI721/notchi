@@ -15,12 +15,39 @@ final class NotionSyncService {
     private static let databaseId = "ea4d85be-f8cf-47ad-9afb-d6de125c3cf7"
     private static let apiBase = "https://api.notion.com/v1"
     private static let apiVersion = "2022-06-28"
+    private static let pollInterval: TimeInterval = 1800  // 30 minutes
+
+    private var pollTimer: Task<Void, Never>?
 
     var isConfigured: Bool {
         AppSettings.notionApiKey != nil
     }
 
     private init() {}
+
+    // MARK: - Polling
+
+    func startPolling() {
+        stopPolling()
+        guard isConfigured else { return }
+
+        pollTimer = Task { [weak self] in
+            // Initial sync
+            await self?.sync()
+
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(Self.pollInterval))
+                guard !Task.isCancelled else { break }
+                await self?.sync()
+            }
+        }
+        logger.info("Started Notion polling (every \(Self.pollInterval)s)")
+    }
+
+    func stopPolling() {
+        pollTimer?.cancel()
+        pollTimer = nil
+    }
 
     // MARK: - Fetch tasks from Notion
 

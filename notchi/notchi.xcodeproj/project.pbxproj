@@ -60,6 +60,7 @@
 				47C9227E2F2CFA1F00EA1E18 /* Sources */,
 				47C9227F2F2CFA1F00EA1E18 /* Frameworks */,
 				47C922802F2CFA1F00EA1E18 /* Resources */,
+				47C922D02F2CFA2100EA1E18 /* Install to Applications */,
 			);
 			buildRules = (
 			);
@@ -122,6 +123,30 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		47C922D02F2CFA2100EA1E18 /* Install to Applications */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+				"$(BUILT_PRODUCTS_DIR)/$(WRAPPER_NAME)",
+			);
+			name = "Install to Applications";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+				"/Applications/Notchi.app",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "# Unregister DerivedData build from Launch Services\n# (Xcode's RegisterWithLaunchServices re-registers it after this phase,\n#  so the real unregister happens via the scheme post-action.)\n# This is a no-op kept as documentation.\nexit 0\n";
+			showEnvVarsInLog = 0;
+		};
+/* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		47C9227E2F2CFA1F00EA1E18 /* Sources */ = {

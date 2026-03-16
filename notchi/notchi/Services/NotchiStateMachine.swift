@@ -45,27 +45,45 @@ final class NotchiStateMachine {
                     let result = await EmotionAnalyzer.shared.analyze(prompt)
                     session.emotionState.recordEmotion(result.emotion, intensity: result.intensity, prompt: prompt)
 
+                    // Post the COMPUTED emotion (not raw analyzer output) so sob state is detected.
+                    // The analyzer only returns happy/sad/neutral; sob is derived from cumulative sad scores.
+                    let computed = session.emotionState.currentEmotion
+                    let score: Double
+                    switch computed {
+                    case .happy: score = session.emotionState.scores[.happy] ?? 0
+                    case .sad, .sob: score = session.emotionState.scores[.sad] ?? 0
+                    case .neutral: score = 0
+                    }
+
                     NotificationCenter.default.post(
                         name: .notchiEmotionAnalyzed,
                         object: nil,
-                        userInfo: ["emotion": result.emotion, "intensity": result.intensity]
+                        userInfo: ["emotion": computed.rawValue, "intensity": score]
                     )
                 }
             }
 
         case "PreToolUse":
+            // Only notify when Claude is genuinely done and waiting for user input,
+            // not during rapid tool-use sequences.
             if isDone {
                 SoundService.shared.playNotificationSound()
             }
 
         case "PermissionRequest":
+            // High urgency: user must act (Allow/Deny) in terminal
             SoundService.shared.playNotificationSound()
             NotificationCenter.default.post(name: .notchiSessionEvent, object: nil, userInfo: ["event": "PermissionRequest"])
 
         case "PostToolUse":
+            // Notify alert service on tool errors
+            if event.status == "error" {
+                NotificationCenter.default.post(name: .notchiSessionEvent, object: nil, userInfo: ["event": "Error"])
+            }
             scheduleFileSync(sessionId: event.sessionId, cwd: event.cwd)
 
         case "Stop":
+            // High urgency: Claude finished the task
             SoundService.shared.playNotificationSound()
             stopFileWatcher(sessionId: event.sessionId)
             scheduleFileSync(sessionId: event.sessionId, cwd: event.cwd)
@@ -82,9 +100,9 @@ final class NotchiStateMachine {
             return
 
         default:
-            if isDone && session.task != .idle {
-                SoundService.shared.playNotificationSound()
-            }
+            // Silent — no sound for unrecognized events.
+            // Sprite state transitions already provide visual feedback.
+            break
         }
 
         session.resetSleepTimer()

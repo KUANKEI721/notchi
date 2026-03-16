@@ -11,8 +11,14 @@ final class SessionStore {
     private(set) var sessions: [String: SessionData] = [:]
     private(set) var selectedSessionId: String?
     private var nextSessionNumberByProject: [String: Int] = [:]
+    private var reaperTimer: Task<Void, Never>?
 
-    private init() {}
+    private static let reaperInterval: Duration = .seconds(30)
+    private static let orphanTimeout: TimeInterval = 120
+
+    private init() {
+        startReaper()
+    }
 
     var sortedSessions: [SessionData] {
         sessions.values.sorted { lhs, rhs in
@@ -52,6 +58,7 @@ final class SessionStore {
 
     func process(_ event: HookEvent) -> SessionData {
         let session = getOrCreateSession(sessionId: event.sessionId, cwd: event.cwd)
+        session.updatePid(event.pid)
         let isProcessing = event.status != "waiting_for_input"
         session.updateProcessingState(isProcessing: isProcessing)
 
@@ -93,14 +100,14 @@ final class SessionStore {
 
         case "PermissionRequest":
             let question = Self.buildPermissionQuestion(tool: event.tool, toolInput: event.toolInput)
-            session.updateTask(.waiting)
+            session.updateTask(.permissionRequired)
             session.setPendingQuestions([question])
 
         case "PostToolUse":
             let success = event.status != "error"
             session.recordPostToolUse(tool: event.tool, toolUseId: event.toolUseId, success: success)
             session.clearPendingQuestions()
-            session.updateTask(.working)
+            session.updateTask(success ? .working : .error)
 
         case "Stop", "SubagentStop":
             session.clearPendingQuestions()
@@ -189,6 +196,45 @@ final class SessionStore {
         guard let prompt, prompt.hasPrefix("/") else { return false }
         let command = String(prompt.prefix(while: { !$0.isWhitespace }))
         return localSlashCommands.contains(command)
+    }
+
+    // MARK: - Dead Session Reaper
+
+    private func startReaper() {
+        reaperTimer = Task {
+            while !Task.isCancelled {
+                try? await Task.sleep(for: Self.reaperInterval)
+                guard !Task.isCancelled else { return }
+                reapDeadSessions()
+            }
+        }
+    }
+
+    private func reapDeadSessions() {
+        let now = Date()
+        let staleIds = sessions.compactMap { (id, session) -> String? in
+            if let pid = session.pid {
+                // kill(pid, 0) returns 0 if process exists, -1 if not
+                let alive = kill(pid_t(pid), 0) == 0
+                if !alive {
+                    logger.info("Reaper: PID \(pid) dead, removing session \(id, privacy: .public)")
+                    return id
+                }
+            } else {
+                // No PID: orphan session — remove if inactive for orphanTimeout
+                let inactive = now.timeIntervalSince(session.lastActivity) > Self.orphanTimeout
+                if inactive {
+                    logger.info("Reaper: orphan session (no PID, inactive \(Int(now.timeIntervalSince(session.lastActivity)))s), removing \(id, privacy: .public)")
+                    return id
+                }
+            }
+            return nil
+        }
+
+        for id in staleIds {
+            sessions[id]?.endSession()
+            removeSession(id)
+        }
     }
 
     private static func buildPermissionQuestion(tool: String?, toolInput: [String: AnyCodable]?) -> PendingQuestion {

@@ -189,9 +189,11 @@ struct WorkingIndicatorView: View {
 
     private var statusText: String {
         switch state.task {
-        case .compacting: return "Compacting"
-        case .waiting:    return "Waiting"
-        default:          return "Clanking"
+        case .compacting:          return "Compacting"
+        case .waiting:             return "Waiting"
+        case .error:               return "Error"
+        case .permissionRequired:  return "Action needed"
+        default:                   return "Clanking"
         }
     }
 

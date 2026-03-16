@@ -8,7 +8,8 @@ struct TerminalFocusDetector {
         "io.alacritty",
         "net.kovidgoyal.kitty",
         "com.github.wez.wezterm",
-        "co.zeit.hyper"
+        "co.zeit.hyper",
+        "com.mitchellh.ghostty"
     ]
 
     static func isTerminalFocused() -> Bool {

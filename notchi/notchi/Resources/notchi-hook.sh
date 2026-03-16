@@ -6,6 +6,15 @@ SOCKET_PATH="/tmp/notchi.sock"
 # Exit silently if socket doesn't exist (app not running)
 [ -S "$SOCKET_PATH" ] || exit 0
 
+# Claude Code is the direct parent of this hook script
+HOOK_PPID=${PPID:-0}
+
+# Skip non-interactive Claude instances (no TTY = background/scripted/eval)
+PARENT_TTY=$(ps -o tty= -p $HOOK_PPID 2>/dev/null | tr -d ' ')
+if [ "$PARENT_TTY" = "??" ] || [ -z "$PARENT_TTY" ]; then
+    exit 0
+fi
+
 # Parse input and send to socket using Python
 /usr/bin/python3 -c "
 import json
@@ -36,7 +45,7 @@ output = {
     'cwd': input_data.get('cwd', ''),
     'event': hook_event,
     'status': input_data.get('status', status_map.get(hook_event, 'unknown')),
-    'pid': None,
+    'pid': $HOOK_PPID or None,
     'tty': None,
     'permission_mode': input_data.get('permission_mode', 'default')
 }

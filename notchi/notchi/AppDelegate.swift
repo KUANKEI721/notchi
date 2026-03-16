@@ -34,6 +34,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         observeScreenChanges()
         startHookServices()
         startUsageService()
+        NotionSyncService.shared.startPolling()
         _ = NotchiAlertService.shared  // trigger lazy init → starts observers
         updater.checkForUpdates()
     }

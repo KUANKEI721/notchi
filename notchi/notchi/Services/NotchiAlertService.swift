@@ -151,10 +151,12 @@ enum NotchiAlertType: String, CaseIterable {
     /// Short category label shown above message in prominent layout
     var categoryLabel: String {
         switch self {
-        case .taskCompleted, .allTodayDone:         return "Task"
-        case .pomodoroStreak, .pomodoroComplete:    return "Focus"
-        case .breakOver:                            return "Break"
-        case .overdueReminder, .manyOverdue:        return "Reminder"
+        case .taskCompleted, .allTodayDone:                  return "Task"
+        case .pomodoroStreak, .pomodoroComplete:              return "Focus"
+        case .breakOver:                                      return "Break"
+        case .overdueReminder, .manyOverdue:                  return "Reminder"
+        case .sessionComplete:                                return "Claude"
+        case .userHappy, .userFrustrated, .userSobbing:      return "Mood"
         default: return ""
         }
     }
@@ -187,11 +189,16 @@ final class NotchiAlertService {
 
     private(set) var isShowing = false
     private(set) var currentAlert: NotchiAlertType?
+    private(set) var currentStyle: NotchiAlertType.PresentationStyle?
 
     private var alertPanel: NSPanel?
     private var dismissTask: Task<Void, Never>?
     private var overdueCheckTask: Task<Void, Never>?
+    private var longWorkingCheckTask: Task<Void, Never>?
+    private var longWorkingAlertedPromptTimes: [String: Date] = [:]
     private var lastCompletedPomodoroCount = 0
+
+    private static let longWorkingThreshold: TimeInterval = 600 // 10 minutes
 
     /// Cooldown: minimum seconds between alerts to avoid spam
     private static let cooldownSeconds: TimeInterval = 15
@@ -207,6 +214,7 @@ final class NotchiAlertService {
 
     private func setup() {
         startOverdueChecking()
+        startLongWorkingCheck()
         observePomodoroCompletion()
         observeTaskCompletion()
         observeNotifications()
@@ -214,16 +222,16 @@ final class NotchiAlertService {
 
     // MARK: - Public API
 
-    func show(_ type: NotchiAlertType) {
+    func show(_ type: NotchiAlertType, style: NotchiAlertType.PresentationStyle? = nil) {
         guard !isShowing, canShowAlert else { return }
         guard !AppSettings.isMuted else { return }
-        performShow(type)
+        performShow(type, style: style)
     }
 
     /// Force show (ignores mute + cooldown) — for testing
-    func testShow(_ type: NotchiAlertType) {
+    func testShow(_ type: NotchiAlertType, style: NotchiAlertType.PresentationStyle? = nil) {
         guard !isShowing else { return }
-        performShow(type)
+        performShow(type, style: style)
     }
 
     // MARK: - NotificationCenter Observers (zero coupling to upstream files)
@@ -256,23 +264,34 @@ final class NotchiAlertService {
 
         switch emotion {
         case "happy" where intensity >= 0.6:
-            show(.userHappy)
+            // High intensity → prominent celebration, otherwise compact
+            show(.userHappy, style: intensity >= 0.8 ? .prominent : nil)
+        case "sob":
+            // Emotional support always deserves full attention
+            show(.userSobbing, style: .prominent)
         case "sad" where intensity >= 0.5:
             show(.userFrustrated)
-        case _ where emotion == "sob" || (emotion == "sad" && intensity >= 0.9):
-            show(.userSobbing)
         default:
             break
         }
     }
 
+    private static let prominentWorkThreshold: TimeInterval = 300 // 5 minutes
+
     private func handleSessionEvent(_ event: String) {
         guard canShowAlert else { return }
 
         switch event {
-        case "Stop":          show(.sessionComplete)
+        case "Stop":
+            // Long session (>5min working) → prominent celebration, otherwise compact
+            let isLong = SessionStore.shared.effectiveSession.map { session in
+                guard let promptTime = session.promptSubmitTime else { return false }
+                return Date().timeIntervalSince(promptTime) >= Self.prominentWorkThreshold
+            } ?? false
+            show(.sessionComplete, style: isLong ? .prominent : nil)
         case "PermissionRequest": show(.permissionNeeded)
-        case "Sleeping":      show(.sessionSleeping)
+        case "Sleeping":          show(.sessionSleeping)
+        case "Error":             show(.sessionError)
         default: break
         }
     }
@@ -292,8 +311,10 @@ final class NotchiAlertService {
 
     // MARK: - Internal
 
-    private func performShow(_ type: NotchiAlertType) {
+    private func performShow(_ type: NotchiAlertType, style: NotchiAlertType.PresentationStyle? = nil) {
+        let effectiveStyle = style ?? type.presentationStyle
         currentAlert = type
+        currentStyle = effectiveStyle
         isShowing = true
         lastAlertTime = Date()
 
@@ -306,7 +327,7 @@ final class NotchiAlertService {
             NSSound(named: NSSound.Name(fallback))?.play()
         }
 
-        showPanel(type)
+        showPanel(type, style: effectiveStyle)
 
         dismissTask?.cancel()
         dismissTask = Task {
@@ -320,7 +341,7 @@ final class NotchiAlertService {
 
     // MARK: - Panel Management
 
-    private func showPanel(_ type: NotchiAlertType) {
+    private func showPanel(_ type: NotchiAlertType, style: NotchiAlertType.PresentationStyle) {
         alertPanel?.orderOut(nil)
         alertPanel = nil
 
@@ -338,7 +359,7 @@ final class NotchiAlertService {
         let endX: CGFloat
         let endY: CGFloat
 
-        switch type.presentationStyle {
+        switch style {
         case .compact:
             // Pill capsule, slides out from notch right edge
             panelWidth = 220; panelHeight = 54
@@ -376,6 +397,7 @@ final class NotchiAlertService {
 
         let alertView = NotchiAlertView(
             alertType: type,
+            style: style,
             onTap: { [weak self] in self?.dismiss() }
         )
         let hostingView = NSHostingView(rootView: alertView)
@@ -444,6 +466,34 @@ final class NotchiAlertService {
 
                 lastPendingCount = currentPendingCount
                 lastTodayDone = currentTodayDone
+            }
+        }
+    }
+
+    private func startLongWorkingCheck() {
+        longWorkingCheckTask = Task {
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(60))
+                guard !Task.isCancelled else { return }
+
+                let store = SessionStore.shared
+                for session in store.sessions.values {
+                    guard session.task == .working,
+                          let promptTime = session.promptSubmitTime else { continue }
+
+                    // Only alert once per prompt submission
+                    if longWorkingAlertedPromptTimes[session.id] == promptTime { continue }
+
+                    if Date().timeIntervalSince(promptTime) >= Self.longWorkingThreshold {
+                        longWorkingAlertedPromptTimes[session.id] = promptTime
+                        show(.longWorking)
+                        break
+                    }
+                }
+
+                // Clean up entries for ended sessions
+                let activeIds = Set(store.sessions.keys)
+                longWorkingAlertedPromptTimes = longWorkingAlertedPromptTimes.filter { activeIds.contains($0.key) }
             }
         }
     }

@@ -123,6 +123,7 @@ final class TaskStore {
                 task.priority = notionTask.priority
                 task.category = notionTask.category
                 task.estimate = notionTask.estimate
+                task.dueDate = notionTask.dueDate
                 task.firstAction = notionTask.firstAction
                 task.chapter = notionTask.chapter
                 task.completedAt = notionTask.completedAt

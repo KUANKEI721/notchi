@@ -20,6 +20,7 @@ final class SessionData: Identifiable {
     let spriteYOffset: CGFloat
 
     private(set) var task: NotchiTask = .idle
+    private(set) var pid: Int?
     let emotionState = EmotionState()
     var state: NotchiState {
         NotchiState(task: task, emotion: emotionState.currentEmotion)
@@ -112,6 +113,12 @@ final class SessionData: Identifiable {
     private static func resolveYOffset(hash: UInt) -> CGFloat {
         let yBits = (hash >> 8) & 0xFF
         return yOffsetBase - CGFloat(yBits % yOffsetRange)
+    }
+
+    func updatePid(_ newPid: Int?) {
+        if let newPid {
+            pid = newPid
+        }
     }
 
     func updateTask(_ newTask: NotchiTask) {

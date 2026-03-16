@@ -127,16 +127,20 @@ final class ClaudeUsageService {
                 }
 
                 if Self.authFailureStatusCodes.contains(httpResponse.statusCode) {
-                    cachedToken = nil
-                    KeychainManager.clearCachedOAuthToken()
-
+                    // Try silent refresh BEFORE clearing cache.
+                    // If we clear first and silent refresh fails, the next app launch
+                    // will have no cached token and force an interactive keychain dialog.
                     if let freshToken = KeychainManager.refreshAccessTokenSilently(),
                        freshToken != accessToken {
                         logger.info("Token refreshed silently from Claude Code keychain")
+                        cachedToken = nil
                         await fetchAndStartPolling(with: freshToken)
                         return
                     }
 
+                    // Silent refresh failed or returned same expired token — now clear.
+                    cachedToken = nil
+                    KeychainManager.clearCachedOAuthToken()
                     error = "Token expired"
                     isConnected = false
                     stopPolling()

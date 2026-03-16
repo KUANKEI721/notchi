@@ -67,6 +67,10 @@ struct SessionRowView: View {
             return TerminalColors.dimmedText
         case .working, .compacting:
             return TerminalColors.amber
+        case .error:
+            return TerminalColors.red
+        case .permissionRequired:
+            return TerminalColors.iMessageBlue
         }
     }
 }

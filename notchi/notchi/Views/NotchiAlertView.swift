@@ -2,6 +2,7 @@ import SwiftUI
 
 struct NotchiAlertView: View {
     let alertType: NotchiAlertType
+    let style: NotchiAlertType.PresentationStyle
     let onTap: () -> Void
 
     @State private var appeared = false
@@ -9,7 +10,7 @@ struct NotchiAlertView: View {
 
     var body: some View {
         Group {
-            if alertType.presentationStyle == .prominent {
+            if style == .prominent {
                 prominentLayout
             } else {
                 compactLayout
@@ -17,8 +18,8 @@ struct NotchiAlertView: View {
         }
         .opacity(appeared ? 1 : 0)
         .scaleEffect(
-            appeared ? breatheScale : (alertType.presentationStyle == .prominent ? 0.65 : 0.88),
-            anchor: alertType.presentationStyle == .prominent ? .top : .topLeading
+            appeared ? breatheScale : (style == .prominent ? 0.65 : 0.88),
+            anchor: style == .prominent ? .top : .topLeading
         )
         .onAppear {
             let p = alertType.springParams

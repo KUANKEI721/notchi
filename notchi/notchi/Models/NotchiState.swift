@@ -2,39 +2,52 @@ import AppKit
 
 enum NotchiTask: String, CaseIterable {
     case idle, working, sleeping, compacting, waiting
+    case error              // Tool failed or session errored
+    case permissionRequired // Needs user to Allow/Deny in terminal
 
     var animationFPS: Double {
         switch self {
         case .compacting: return 6.0
         case .sleeping: return 2.0
-        case .idle, .waiting: return 3.0
+        case .idle, .waiting, .permissionRequired: return 3.0
         case .working: return 4.0
+        case .error: return 2.0
         }
     }
 
-    var spritePrefix: String { rawValue }
+    /// Maps to sprite sheet prefix. New states reuse existing sprites.
+    var spritePrefix: String {
+        switch self {
+        case .error: return "working"
+        case .permissionRequired: return "waiting"
+        default: return rawValue
+        }
+    }
 
     var bobDuration: Double {
         switch self {
-        case .sleeping:   return 4.0
-        case .idle, .waiting: return 1.5
-        case .working:    return 0.4
-        case .compacting: return 0.5
+        case .sleeping:                    return 4.0
+        case .idle, .waiting:              return 1.5
+        case .permissionRequired:          return 0.8
+        case .working:                     return 0.4
+        case .compacting:                  return 0.5
+        case .error:                       return 2.0
         }
     }
 
     var bobAmplitude: CGFloat {
         switch self {
-        case .sleeping, .compacting: return 0
-        case .idle:                  return 1.5
-        case .waiting:               return 0.5
-        case .working:               return 0.5
+        case .sleeping, .compacting, .error: return 0
+        case .idle:                          return 1.5
+        case .waiting:                       return 0.5
+        case .permissionRequired:            return 1.0
+        case .working:                       return 0.5
         }
     }
 
     var canWalk: Bool {
         switch self {
-        case .sleeping, .compacting, .waiting:
+        case .sleeping, .compacting, .waiting, .permissionRequired, .error:
             return false
         case .idle, .working:
             return true
@@ -43,17 +56,19 @@ enum NotchiTask: String, CaseIterable {
 
     var displayName: String {
         switch self {
-        case .idle:       return "Idle"
-        case .working:    return "Working..."
-        case .sleeping:   return "Sleeping"
-        case .compacting: return "Compacting..."
-        case .waiting:    return "Waiting..."
+        case .idle:                return "Idle"
+        case .working:             return "Working..."
+        case .sleeping:            return "Sleeping"
+        case .compacting:          return "Compacting..."
+        case .waiting:             return "Waiting..."
+        case .error:               return "Error"
+        case .permissionRequired:  return "Action needed"
         }
     }
 
     var walkFrequencyRange: ClosedRange<Double> {
         switch self {
-        case .sleeping, .waiting: return 30.0...60.0
+        case .sleeping, .waiting, .permissionRequired, .error: return 30.0...60.0
         case .idle:               return 8.0...15.0
         case .working:            return 5.0...12.0
         case .compacting:         return 15.0...25.0
@@ -123,4 +138,6 @@ struct NotchiState: Equatable {
     static let sleeping = NotchiState(task: .sleeping)
     static let compacting = NotchiState(task: .compacting)
     static let waiting = NotchiState(task: .waiting)
+    static let error = NotchiState(task: .error, emotion: .sad)
+    static let permissionRequired = NotchiState(task: .permissionRequired)
 }
